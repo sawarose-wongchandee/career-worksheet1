@@ -1,0 +1,1798 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ใบงานลงพื้นที่ รายวิชาช่องทางการเข้าสู่อาชีพ (งานกลุ่ม)</title>
+    
+    <!-- Tailwind CSS CDN (ใช้คลาสมาตรฐานโดยไม่พึ่งพา inline config เพื่อความเสถียร 100%) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Prompt และ Sarabun -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=Sarabun:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- jsPDF สำหรับสร้างไฟล์ PDF มาตรฐาน A4 โดยตรง (ไม่ใช้ html2canvas เพื่อป้องกันสระและข้อความไทยซ้อนทับ 100%) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+    <style>
+        body {
+            font-family: 'Prompt', 'Sarabun', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            background-color: #faf8f5;
+        }
+        
+        .font-document {
+            font-family: 'Sarabun', sans-serif;
+        }
+
+        /* Spinner animation สำหรับขณะสร้างไฟล์ PDF */
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .animate-spin-fast {
+            animation: spin 0.75s linear infinite;
+        }
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+
+        /* Print Styles for clean PDF export */
+        @media print {
+            body {
+                background-color: #ffffff !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            #printable-worksheet {
+                display: block !important;
+                box-shadow: none !important;
+                border: none !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                width: 100% !important;
+                max-width: 100% !important;
+            }
+            .avoid-break {
+                page-break-inside: avoid;
+                break-inside: avoid;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800 pb-24 antialiased selection:bg-teal-100 selection:text-teal-900">
+
+    <!-- Toast Notification -->
+    <div id="toast" class="no-print fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-2">
+        <div class="bg-slate-900/95 text-white px-4 py-2.5 rounded-full shadow-lg text-sm font-medium flex items-center gap-2 backdrop-blur-sm">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+            <span id="toast-message">บันทึกข้อมูลเรียบร้อยแล้ว</span>
+        </div>
+    </div>
+
+    <!-- Custom Confirmation Modal -->
+    <div id="confirm-modal" class="no-print fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-100">
+            <div class="flex items-center gap-3 mb-3">
+                <div id="modal-icon-bg" class="w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-circle" class="w-5 h-5"></i>
+                </div>
+                <h3 id="modal-title" class="text-lg font-bold text-slate-900">ยืนยันการทำรายการ</h3>
+            </div>
+            <p id="modal-desc" class="text-sm text-slate-600 mb-5 leading-relaxed">คุณต้องการดำเนินการต่อหรือไม่?</p>
+            <div class="flex gap-2.5">
+                <button type="button" onclick="closeModal()" class="flex-1 py-2.5 px-4 rounded-xl border border-slate-300 text-slate-700 font-medium text-sm active:bg-slate-100">
+                    ยกเลิก
+                </button>
+                <button type="button" id="modal-confirm-btn" class="flex-1 py-2.5 px-4 rounded-xl bg-teal-600 text-white font-medium text-sm shadow-sm active:bg-teal-700">
+                    ยืนยัน
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top App Header -->
+    <header class="no-print bg-gradient-to-r from-teal-800 via-teal-700 to-emerald-800 text-white sticky top-0 z-30 shadow-md">
+        <div class="max-w-3xl mx-auto px-4 py-3.5">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="bg-white/15 p-2 rounded-xl shrink-0">
+                        <i data-lucide="users" class="w-6 h-6 text-amber-300"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-[11px] bg-amber-400/25 text-amber-200 px-2 py-0.5 rounded-full font-semibold border border-amber-300/30">
+                                ใบงานกลุ่ม (1-5 คน)
+                            </span>
+                            <span id="save-status" class="text-[11px] text-emerald-200 flex items-center gap-1">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-300"></span> บันทึกอัตโนมัติ
+                            </span>
+                        </div>
+                        <h1 class="text-base sm:text-lg font-bold leading-tight mt-0.5 truncate">รายวิชาช่องทางการเข้าสู่อาชีพ</h1>
+                    </div>
+                </div>
+                
+                <!-- Quick Action Menu -->
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onclick="confirmLoadDemo()" title="กรอกข้อมูลตัวอย่าง (Demo)" class="px-2.5 py-2 bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 rounded-xl text-xs font-bold flex items-center gap-1 shadow-xs transition">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                        <span>ตัวอย่าง</span>
+                    </button>
+                    <button type="button" onclick="confirmResetData()" title="ล้างข้อมูลใหม่" class="p-2 bg-white/10 hover:bg-red-500/30 active:bg-red-500/40 rounded-xl text-xs font-medium flex items-center gap-1 transition">
+                        <i data-lucide="rotate-ccw" class="w-4 h-4 text-red-200"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Progress Bar -->
+            <div class="mt-3">
+                <div class="flex justify-between text-[11px] text-teal-100 mb-1">
+                    <span>ความคืบหน้าการบันทึกใบงานกลุ่ม</span>
+                    <span id="progress-text" class="font-semibold text-amber-300">0%</span>
+                </div>
+                <div class="w-full bg-teal-950/60 h-1.5 rounded-full overflow-hidden">
+                    <div id="progress-bar" class="bg-gradient-to-r from-amber-400 to-emerald-300 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="max-w-3xl mx-auto px-3 sm:px-4 pt-4">
+
+        <!-- ========================================================= -->
+        <!-- TAB 1: ข้อมูลกลุ่มและภาพถ่าย (Group & Photos)               -->
+        <!-- ========================================================= -->
+        <section id="tab-1" class="tab-content space-y-4">
+            
+            <!-- Card 1: Group & Members (1 - 5 people) -->
+            <div class="bg-white rounded-2xl p-4 sm:p-6 shadow-xs border border-amber-200/80">
+                <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold shrink-0">
+                            <i data-lucide="users" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-base sm:text-lg font-bold text-slate-800">ข้อมูลกลุ่มและสมาชิก (1–5 คน)</h2>
+                            <p class="text-xs text-slate-500">ระบุชื่อกลุ่ม รายชื่อสมาชิก และบทบาทหน้าที่ในการลงพื้นที่</p>
+                        </div>
+                    </div>
+                    <span id="member-count-badge" class="text-xs font-bold bg-teal-50 text-teal-700 border border-teal-200 px-2.5 py-1 rounded-full shrink-0">
+                        1 / 5 คน
+                    </span>
+                </div>
+
+                <div class="space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อกลุ่ม <span class="text-red-500">*</span></label>
+                            <input type="text" data-field="groupName" placeholder="เช่น กลุ่มรักษ์ถิ่นพัฒนา / กลุ่มที่ 1" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none bg-slate-50/50 focus:bg-white transition">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">ระดับชั้น / ห้องเรียน / ศูนย์การเรียนรู้</label>
+                            <input type="text" data-field="studentClass" placeholder="เช่น มัธยมศึกษาตอนปลาย กลุ่ม 2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none bg-slate-50/50 focus:bg-white transition">
+                        </div>
+                    </div>
+
+                    <!-- Dynamic Members List Container -->
+                    <div id="members-container" class="space-y-3"></div>
+
+                    <!-- Add Member Button -->
+                    <button type="button" id="add-member-btn" onclick="addMember()" class="w-full py-2.5 px-4 rounded-xl border-2 border-dashed border-teal-400 text-teal-700 bg-teal-50/50 hover:bg-teal-50 active:bg-teal-100 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition">
+                        <i data-lucide="user-plus" class="w-4 h-4"></i>
+                        <span>เพิ่มสมาชิกในกลุ่ม (ได้สูงสุด 5 คน)</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Card 2: Field Study Area, Informant & Photos -->
+            <div class="bg-white rounded-2xl p-4 sm:p-6 shadow-xs border border-amber-200/80">
+                <div class="flex items-center gap-2.5 pb-3 mb-4 border-b border-slate-100">
+                    <div class="w-9 h-9 rounded-xl bg-teal-100 text-teal-700 flex items-center justify-center font-bold shrink-0">
+                        <i data-lucide="map-pin" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-800">แหล่งเรียนรู้ ผู้ให้ข้อมูล และภาพถ่ายหน้างาน</h2>
+                        <p class="text-xs text-slate-500">บันทึกข้อมูลสถานที่ ผู้ให้สัมภาษณ์ และแนบภาพถ่ายได้สูงสุด 2 ภาพ</p>
+                    </div>
+                </div>
+
+                <div class="space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อชุมชน / สถานที่ลงพื้นที่ศึกษา <span class="text-red-500">*</span></label>
+                            <input type="text" data-field="communityName" placeholder="เช่น กลุ่มวิสาหกิจชุมชนบ้านหนองบัว" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none bg-slate-50/50 focus:bg-white transition">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">วันที่ลงพื้นที่ศึกษา</label>
+                            <input type="date" data-field="studyDate" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none bg-slate-50/50 focus:bg-white transition">
+                        </div>
+                    </div>
+
+                    <!-- Informant Info Box -->
+                    <div class="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200/80 space-y-3">
+                        <p class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                            <i data-lucide="user-check" class="w-4 h-4 text-amber-600"></i>
+                            ข้อมูลปราชญ์ชาวบ้าน / ผู้ประกอบการในชุมชน (ผู้ให้ข้อมูล)
+                        </p>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-700 mb-1">ชื่อ-สกุล ผู้ให้ข้อมูล <span class="text-red-500">*</span></label>
+                                <input type="text" data-field="informantName" placeholder="เช่น พ่อครูบุญมี ศรีสุวรรณ" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs sm:text-sm bg-white outline-none focus:border-teal-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-700 mb-1">อาชีพ / ตำแหน่ง</label>
+                                <input type="text" data-field="informantRole" placeholder="เช่น ประธานกลุ่มจักสาน" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs sm:text-sm bg-white outline-none focus:border-teal-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-700 mb-1">ประสบการณ์ในการทำอาชีพ</label>
+                                <input type="text" data-field="informantExp" placeholder="เช่น 15 ปี / สืบทอดจากรุ่นปู่ย่า" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs sm:text-sm bg-white outline-none focus:border-teal-500">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Dual Camera / Photo Upload Section (Max 2 Photos) -->
+                    <div class="pt-1 space-y-2.5">
+                        <label class="block text-xs font-semibold text-slate-700">ภาพถ่ายประกอบการลงพื้นที่ (ถ่ายจากมือถือหรือเลือกรูปได้สูงสุด 2 ภาพ)</label>
+                        
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                            <!-- Photo Slot 1 -->
+                            <div class="border-2 border-dashed border-slate-300 rounded-2xl p-3 text-center bg-slate-50/80 hover:bg-teal-50/30 transition">
+                                <input type="file" id="photo-input-1" accept="image/*" capture="environment" onchange="handleImageUpload(event, 1)" class="hidden">
+                                
+                                <div id="photo-placeholder-1" onclick="document.getElementById('photo-input-1').click()" class="cursor-pointer py-4 flex flex-col items-center">
+                                    <div class="w-10 h-10 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center mb-1.5">
+                                        <i data-lucide="camera" class="w-5 h-5"></i>
+                                    </div>
+                                    <p class="text-xs font-bold text-slate-700">ภาพที่ 1: บรรยากาศการสัมภาษณ์</p>
+                                    <p class="text-[11px] text-slate-400 mt-0.5">แตะเพื่อถ่ายภาพหรือเลือกรูป</p>
+                                </div>
+
+                                <div id="photo-preview-box-1" class="hidden space-y-2">
+                                    <img id="photo-preview-img-1" src="" alt="ภาพที่ 1" class="h-40 w-full rounded-xl object-cover shadow-xs border border-slate-200">
+                                    <div class="flex justify-center gap-2">
+                                        <button type="button" onclick="document.getElementById('photo-input-1').click()" class="px-2.5 py-1 bg-teal-600 text-white text-[11px] font-medium rounded-lg flex items-center gap-1">
+                                            <i data-lucide="refresh-cw" class="w-3 h-3"></i> เปลี่ยน
+                                        </button>
+                                        <button type="button" onclick="removePhoto(1)" class="px-2.5 py-1 bg-red-100 text-red-700 text-[11px] font-medium rounded-lg flex items-center gap-1">
+                                            <i data-lucide="trash-2" class="w-3 h-3"></i> ลบ
+                                        </button>
+                                    </div>
+                                </div>
+                                <input type="text" data-field="photoCaption1" placeholder="คำบรรยายภาพที่ 1..." class="mt-2 w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white focus:ring-2 focus:ring-teal-500 outline-none">
+                            </div>
+
+                            <!-- Photo Slot 2 -->
+                            <div class="border-2 border-dashed border-slate-300 rounded-2xl p-3 text-center bg-slate-50/80 hover:bg-teal-50/30 transition">
+                                <input type="file" id="photo-input-2" accept="image/*" capture="environment" onchange="handleImageUpload(event, 2)" class="hidden">
+                                
+                                <div id="photo-placeholder-2" onclick="document.getElementById('photo-input-2').click()" class="cursor-pointer py-4 flex flex-col items-center">
+                                    <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mb-1.5">
+                                        <i data-lucide="image-plus" class="w-5 h-5"></i>
+                                    </div>
+                                    <p class="text-xs font-bold text-slate-700">ภาพที่ 2: ขั้นตอนการทำงาน/ผลิตภัณฑ์</p>
+                                    <p class="text-[11px] text-slate-400 mt-0.5">แตะเพื่อถ่ายภาพหรือเลือกรูป</p>
+                                </div>
+
+                                <div id="photo-preview-box-2" class="hidden space-y-2">
+                                    <img id="photo-preview-img-2" src="" alt="ภาพที่ 2" class="h-40 w-full rounded-xl object-cover shadow-xs border border-slate-200">
+                                    <div class="flex justify-center gap-2">
+                                        <button type="button" onclick="document.getElementById('photo-input-2').click()" class="px-2.5 py-1 bg-teal-600 text-white text-[11px] font-medium rounded-lg flex items-center gap-1">
+                                            <i data-lucide="refresh-cw" class="w-3 h-3"></i> เปลี่ยน
+                                        </button>
+                                        <button type="button" onclick="removePhoto(2)" class="px-2.5 py-1 bg-red-100 text-red-700 text-[11px] font-medium rounded-lg flex items-center gap-1">
+                                            <i data-lucide="trash-2" class="w-3 h-3"></i> ลบ
+                                        </button>
+                                    </div>
+                                </div>
+                                <input type="text" data-field="photoCaption2" placeholder="คำบรรยายภาพที่ 2..." class="mt-2 w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white focus:ring-2 focus:ring-teal-500 outline-none">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Next Step Button -->
+            <button type="button" onclick="switchTab(2)" class="w-full py-3.5 px-5 bg-teal-700 hover:bg-teal-800 active:bg-teal-900 text-white font-semibold rounded-2xl shadow-md flex items-center justify-center gap-2 transition">
+                <span>ถัดไป: บทที่ 1 การงานอาชีพ</span>
+                <i data-lucide="arrow-right" class="w-5 h-5"></i>
+            </button>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- TAB 2: บทที่ 1 การงานอาชีพ (Chapter 1: Explore Career)      -->
+        <!-- ========================================================= -->
+        <section id="tab-2" class="tab-content hidden space-y-4">
+            <!-- Chapter 1 Header Banner -->
+            <div class="bg-gradient-to-r from-teal-700 to-emerald-700 text-white rounded-2xl p-4 shadow-sm">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold bg-white/20 px-2.5 py-0.5 rounded-full">ส่วนที่ 2 • บทที่ 1 (หน้า 1-39)</span>
+                    <i data-lucide="briefcase" class="w-5 h-5 text-amber-300"></i>
+                </div>
+                <h2 class="text-lg font-bold mt-1">บทที่ 1 การงานอาชีพ</h2>
+                <p class="text-xs text-teal-100">สำรวจและทำความเข้าใจความสำคัญของอาชีพ อาชีพในชุมชน และความเชื่อมโยงกับภูมิภาค 5 ทวีป</p>
+            </div>
+
+            <!-- เรื่องที่ 1: ความสำคัญและความจำเป็นในการประกอบอาชีพ (หน้า 2) -->
+            <div class="bg-white rounded-2xl p-4 sm:p-6 shadow-xs border border-amber-200/80 space-y-3.5">
+                <div class="border-b border-slate-100 pb-2.5">
+                    <span class="text-[11px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200">เรื่องที่ 1 (หน้า 2)</span>
+                    <h3 class="text-base font-bold text-slate-800 mt-1">ความสำคัญและความจำเป็นในการประกอบอาชีพ</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">เหตุผลความจำเป็นของอาชีพที่ศึกษาต่อตนเอง ครอบครัว และชุมชน</p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">1. ความสำคัญต่อตนเองและครอบครัว (เช่น การสร้างรายได้ การพึ่งพาตนเอง)</label>
+                    <textarea rows="2" data-field="ch1_t1_self" placeholder="บันทึกสิ่งที่ค้นพบ เช่น ทำให้มีรายได้หมุนเวียนเลี้ยงดูครอบครัว ลดภาระหนี้สิน และเกิดความภาคภูมิใจ..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none"></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">2. ความสำคัญต่อชุมชนและสังคม (เช่น การจ้างงานในท้องถิ่น การสืบสานภูมิปัญญา)</label>
+                    <textarea rows="2" data-field="ch1_t1_community" placeholder="บันทึกสิ่งที่ค้นพบ เช่น สร้างงานให้ผู้สูงอายุและแม่บ้านในชุมชน ลดการย้ายถิ่นฐานไปทำงานต่างจังหวัด..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none"></textarea>
+                </div>
+            </div>
+
+            <!-- เรื่องที่ 2: อาชีพในชุมชน (หน้า 5) -->
+            <div class="bg-white rounded-2xl p-4 sm:p-6 shadow-xs border border-amber-200/80 space-y-3.5">
+                <div class="border-b border-slate-100 pb-2.5">
+                    <span class="text-[11px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200">เรื่องที่ 2 (หน้า 5)</span>
+                    <h3 class="text-base font-bold text-slate-800 mt-1">อาชีพในชุมชน (รายละเอียดอาชีพที่ลงไปศึกษา)</h3>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">1. ชื่ออาชีพที่ลงพื้นที่ศึกษา <span class="text-red-500">*</span></label>
+                        <input type="text" data-field="mainCareer" placeholder="เช่น หัตถกรรมจักสานไม้ไผ่ / ทำขนมไทยโบราณ" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">2. ประเภทของอาชีพ</label>
+                        <select data-field="ch1_t2_category" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none bg-white">
+                            <option value="">-- เลือกประเภทอาชีพ --</option>
+                            <option value="อาชีพเกษตรกรรม (ปลูกพืช/เลี้ยงสัตว์/ประมง)">อาชีพเกษตรกรรม (ปลูกพืช/เลี้ยงสัตว์/ประมง)</option>
+                            <option value="อาชีพอุตสาหกรรมในครัวเรือน / หัตถกรรม">อาชีพอุตสาหกรรมในครัวเรือน / หัตถกรรม</option>
+                            <option value="อาชีพแปรรูปอาหารและผลิตภัณฑ์ชุมชน">อาชีพแปรรูปอาหารและผลิตภัณฑ์ชุมชน</option>
+                            <option value="อาชีพค้าขายและพาณิชยกรรม">อาชีพค้าขายและพาณิชยกรรม</option>
+                            <option value="อาชีพบริการ / ท่องเที่ยวชุมชน">อาชีพบริการ / ท่องเที่ยวชุมชน</option>
+                            <option value="อาชีพช่างฝีมือ / งานประดิษฐ์">อาชีพช่างฝีมือ / งานประดิษฐ์</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">3. ลักษณะงานและขั้นตอนการผลิต / การให้บริการ</label>
+                    <textarea rows="3" data-field="ch1_t2_process" placeholder="อธิบายขั้นตอนการทำงานตั้งแต่เตรียมวัตถุดิบ ลงมือทำ/แปรรูป จนเสร็จสมบูรณ์พร้อมส่งมอบหรือจำหน่าย..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none"></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">4. วัตถุดิบและอุปกรณ์หลักที่ใช้ในการทำงาน</label>
+                    <textarea rows="2" data-field="ch1_t2_materials" placeholder="ระบุวัตถุดิบในท้องถิ่นและเครื่องมือ/อุปกรณ์ที่จำเป็น..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none"></textarea>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">5. แหล่งจำหน่ายและกลุ่มลูกค้าหลัก</label>
+                        <textarea rows="2" data-field="ch1_t2_market" placeholder="เช่น ตลาดนัดชุมชน, ศูนย์ OTOP, นักท่องเที่ยว, ออนไลน์..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">6. รายได้โดยประมาณและภูมิปัญญาท้องถิ่น</label>
+                        <textarea rows="2" data-field="ch1_t2_income_wisdom" placeholder="เช่น รายได้เฉลี่ย 8,000-15,000 บาท/เดือน ใช้ภูมิปัญญาการอบสมุนไพรกันมอด..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- เรื่องที่ 3: การประกอบอาชีพในภูมิภาค 5 ทวีป (หน้า 39) -->
+            <div class="bg-white rounded-2xl p-4 sm:p-6 shadow-xs border border-amber-200/80 space-y-3.5">
+                <div class="border-b border-slate-100 pb-2.5">
+                    <span class="text-[11px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200">เรื่องที่ 3 (หน้า 39)</span>
+                    <h3 class="text-base font-bold text-slate-800 mt-1">การประกอบอาชีพในภูมิภาค 5 ทวีป</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">เชื่อมโยงอาชีพที่ศึกษากับบริบทสากลในทวีปต่างๆ (เอเชีย, ยุโรป, อเมริกาเหนือ/ใต้, แอฟริกา, ออสเตรเลีย) ว่ามีลักษณะเหมือนหรือแตกต่างกันอย่างไร</p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">ภูมิภาคทวีปที่นำมาเปรียบเทียบความเหมือน/ความแตกต่าง</label>
+                    <select data-field="ch1_t3_continent" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none bg-white">
+                        <option value="ทวีปเอเชีย (เช่น ญี่ปุ่น จีน เกาหลี กลุ่มประเทศอาเซียน)">ทวีปเอเชีย (เช่น ญี่ปุ่น จีน เกาหลี กลุ่มประเทศอาเซียน)</option>
+                        <option value="ทวีปยุโรป (เช่น ฝรั่งเศส อิตาลี เยอรมนี)">ทวีปยุโรป (เช่น ฝรั่งเศส อิตาลี เยอรมนี)</option>
+                        <option value="ทวีปอเมริกาเหนือ และ ทวีปอเมริกาใต้">ทวีปอเมริกาเหนือ และ ทวีปอเมริกาใต้</option>
+                        <option value="ทวีปออสเตรเลียและโอเชียเนีย">ทวีปออสเตรเลียและโอเชียเนีย</option>
+                        <option value="ทวีปแอฟริกา">ทวีปแอฟริกา</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">ลักษณะที่เหมือนกัน และลักษณะที่แตกต่างกันในบริบทสากล</label>
+                    <textarea rows="3" data-field="ch1_t3_analysis" placeholder="เช่น ความเหมือน: ในทวีปเอเชียอย่างประเทศญี่ปุ่นมีแนวคิดหนึ่งหมู่บ้านหนึ่งผลิตภัณฑ์ (OVOP) ที่ใช้วัสดุธรรมชาติในท้องถิ่นเช่นเดียวกัน / ความแตกต่าง: ต่างประเทศใช้เครื่องจักรช่วยทุ่นแรงและเน้นดีไซน์ทันสมัยเพื่อส่งออกสู่ตลาดยุโรปและอเมริกา..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none"></textarea>
+                </div>
+            </div>
+
+            <!-- Navigation Buttons -->
+            <div class="flex gap-3">
+                <button type="button" onclick="switchTab(1)" class="w-1/3 py-3.5 px-4 bg-white border border-slate-300 text-slate-700 font-semibold rounded-2xl flex items-center justify-center gap-1.5">
+                    <i data-lucide="arrow-left" class="w-4 h-4"></i> ย้อนกลับ
+                </button>
+                <button type="button" onclick="switchTab(3)" class="w-2/3 py-3.5 px-5 bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white font-semibold rounded-2xl shadow-md flex items-center justify-center gap-2 transition">
+                    <span>ถัดไป: บทที่ 2 ช่องทางอาชีพ</span>
+                    <i data-lucide="arrow-right" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- TAB 3: บทที่ 2 ช่องทางการเข้าสู่อาชีพ (เฉพาะเรื่องที่ 1)   -->
+        <!-- ========================================================= -->
+        <section id="tab-3" class="tab-content hidden space-y-4">
+            <!-- Chapter 2 Header Banner -->
+            <div class="bg-gradient-to-r from-amber-700 to-orange-700 text-white rounded-2xl p-4 shadow-sm">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold bg-white/20 px-2.5 py-0.5 rounded-full">ส่วนที่ 3 • บทที่ 2 (หน้า 50-52)</span>
+                    <i data-lucide="signpost" class="w-5 h-5 text-amber-200"></i>
+                </div>
+                <h2 class="text-lg font-bold mt-1">บทที่ 2 ช่องทางการเข้าสู่อาชีพ</h2>
+                <p class="text-xs text-amber-100">ศึกษาเฉพาะเรื่องที่ 1 เพื่อฝึกสังเกตช่องทางและโอกาสที่มองเห็นในชุมชน (ยังไม่ประเมินตัดสินใจเลือกอาชีพ)</p>
+            </div>
+
+            <!-- เรื่องที่ 1: ความจำเป็นในการมองเห็นช่องทางการประกอบอาชีพ (หน้า 52) -->
+            <div class="bg-white rounded-2xl p-4 sm:p-6 shadow-xs border border-amber-200/80 space-y-4">
+                <div class="border-b border-slate-100 pb-2.5">
+                    <span class="text-[11px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">เรื่องที่ 1 (หน้า 52)</span>
+                    <h3 class="text-base font-bold text-slate-800 mt-1">ความจำเป็นในการมองเห็นช่องทางการประกอบอาชีพ</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">บันทึกสิ่งที่กลุ่มค้นพบเกี่ยวกับจุดเริ่มต้น โอกาส ปัจจัยสนับสนุน และแนวทางต่อยอดของอาชีพนี้</p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">1. จุดเริ่มต้นและแรงบันดาลใจของผู้ประกอบอาชีพ</label>
+                    <textarea rows="3" data-field="ch2_t1_origin" placeholder="เช่น ผู้ประกอบอาชีพมองเห็นว่าในชุมชนมีทรัพยากรธรรมชาติอุดมสมบูรณ์ และต้องการสร้างอาชีพเสริมให้คนในหมู่บ้านมีรายได้ช่วงว่างเว้นจากการทำเกษตร..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 outline-none"></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">2. ช่องทางและโอกาสที่มองเห็นในชุมชน</label>
+                    <textarea rows="3" data-field="ch2_t1_opportunities" placeholder="เช่น ความต้องการของตลาดสินค้าธรรมชาติและผลิตภัณฑ์รักษ์โลกเพิ่มขึ้น มีแหล่งเรียนรู้และกลุ่มอาชีพคอยให้คำแนะนำ..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 outline-none"></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">3. ปัจจัยสนับสนุน และข้อควรระวังในการเริ่มต้นประกอบอาชีพ</label>
+                    <textarea rows="3" data-field="ch2_t1_factors" placeholder="เช่น ปัจจัยสนับสนุน: วัตถุดิบหาได้ง่ายในท้องถิ่น ใช้เงินลงทุนเริ่มต้นไม่สูง / ข้อควรระวัง: ต้องควบคุมคุณภาพและมาตรฐานความสะอาดสม่ำเสมอ..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 outline-none"></textarea>
+                </div>
+
+                <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80">
+                    <label class="block text-xs font-bold text-amber-900 mb-1">4. แนวทางต่อยอดหรือพัฒนาอาชีพในอนาคตที่กลุ่มมองเห็น</label>
+                    <textarea rows="3" data-field="ch2_t1_future" placeholder="เช่น พัฒนาบรรจุภัณฑ์ให้สวยงามทันสมัย เพิ่มช่องทางการขายออนไลน์ (Facebook / TikTok) หรือจัดทำเป็นฐานท่องเที่ยวเชิงเรียนรู้ในชุมชน..." class="w-full px-3 py-2 rounded-lg border border-amber-300 text-sm bg-white focus:ring-2 focus:ring-amber-500 outline-none"></textarea>
+                </div>
+            </div>
+
+            <!-- Navigation Buttons -->
+            <div class="flex gap-3">
+                <button type="button" onclick="switchTab(2)" class="w-1/3 py-3.5 px-4 bg-white border border-slate-300 text-slate-700 font-semibold rounded-2xl flex items-center justify-center gap-1.5">
+                    <i data-lucide="arrow-left" class="w-4 h-4"></i> ย้อนกลับ
+                </button>
+                <button type="button" onclick="switchTab(4)" class="w-2/3 py-3.5 px-5 bg-teal-700 hover:bg-teal-800 active:bg-teal-900 text-white font-semibold rounded-2xl shadow-md flex items-center justify-center gap-2 transition">
+                    <span>ดูสรุปใบงานกลุ่มและส่งงาน</span>
+                    <i data-lucide="file-check-2" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- TAB 4: สรุปใบงานกลุ่มและส่งงาน (Worksheet Preview & Export)-->
+        <!-- ========================================================= -->
+        <section id="tab-4" class="tab-content hidden space-y-4">
+            
+            <!-- Export Action Bar -->
+            <div class="no-print bg-white rounded-2xl p-4 sm:p-5 shadow-xs border border-amber-200/80 space-y-3">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
+                            <i data-lucide="file-down" class="w-5 h-5 text-teal-700"></i>
+                            <span>สร้างไฟล์ PDF และส่งใบงานกลุ่ม</span>
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">กดปุ่มสีเขียวด้านล่างเพื่อบันทึกไฟล์ .PDF ลงเครื่องมือถือทันที พร้อมส่งเข้า Google Classroom หรือ LINE</p>
+                    </div>
+                </div>
+
+                <!-- Primary Direct Download PDF Button -->
+                <button type="button" id="btn-download-pdf" onclick="downloadDirectPDF()" class="w-full py-3.5 px-5 bg-gradient-to-r from-teal-700 to-emerald-700 hover:from-teal-800 hover:to-emerald-800 active:scale-[0.99] text-white font-bold rounded-xl shadow-md flex items-center justify-center gap-2.5 text-sm sm:text-base transition cursor-pointer">
+                    <i id="pdf-btn-icon" data-lucide="download" class="w-5 h-5"></i>
+                    <span id="pdf-btn-text">ดาวน์โหลดไฟล์ PDF บันทึกลงเครื่อง</span>
+                </button>
+
+                <!-- Secondary Actions -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-0.5">
+                    <button type="button" onclick="window.print()" class="py-2.5 px-4 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 font-semibold rounded-xl flex items-center justify-center gap-2 text-xs sm:text-sm transition">
+                        <i data-lucide="printer" class="w-4 h-4"></i>
+                        <span>สั่งพิมพ์ / บันทึก PDF (ระบบเครื่อง)</span>
+                    </button>
+                    <button type="button" onclick="copySummaryText()" class="py-2.5 px-4 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-slate-950 font-semibold rounded-xl shadow-xs flex items-center justify-center gap-2 text-xs sm:text-sm transition">
+                        <i data-lucide="copy" class="w-4 h-4"></i>
+                        <span>คัดลอกสรุปส่ง LINE / Classroom</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Formal Printable Worksheet Document -->
+            <div id="printable-worksheet" class="font-document bg-white rounded-2xl p-5 sm:p-8 shadow-sm border border-slate-300 text-slate-900 leading-relaxed">
+                
+                <!-- Document Header -->
+                <div class="border-b-2 border-slate-800 pb-3.5 mb-5 text-center">
+                    <p class="text-xs font-semibold text-slate-600 uppercase tracking-wider">บันทึกการเรียนรู้นอกสถานที่ (งานกลุ่ม) • ศึกษาและสำรวจอาชีพในชุมชน</p>
+                    <h1 class="text-xl sm:text-2xl font-bold text-slate-900 mt-1">ใบงานรายวิชา ช่องทางการเข้าสู่อาชีพ</h1>
+                    <p class="text-sm text-slate-700 mt-0.5">สาระการประกอบอาชีพ (เนื้อหาบทที่ 1 เรื่องที่ 1-3 และบทที่ 2 เรื่องที่ 1)</p>
+                </div>
+
+                <!-- Group & Field Info Box -->
+                <div class="bg-slate-50 border border-slate-300 rounded-xl p-4 mb-5 text-sm space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-y-1.5 gap-x-4 border-b border-slate-200 pb-2.5">
+                        <div><span class="font-bold text-slate-700">ชื่อกลุ่ม:</span> <span id="out-groupName" class="font-semibold text-teal-800">-</span></div>
+                        <div><span class="font-bold text-slate-700">ระดับชั้น/ห้องเรียน:</span> <span id="out-studentClass">-</span></div>
+                        <div><span class="font-bold text-slate-700">ชุมชน/สถานที่ศึกษา:</span> <span id="out-communityName">-</span></div>
+                        <div><span class="font-bold text-slate-700">วันที่ลงพื้นที่:</span> <span id="out-studyDate">-</span></div>
+                        <div class="sm:col-span-2">
+                            <span class="font-bold text-slate-700">ผู้ให้ข้อมูล/ปราชญ์ชาวบ้าน:</span> 
+                            <span id="out-informantName">-</span> 
+                            (<span id="out-informantRole">-</span> • ประสบการณ์: <span id="out-informantExp">-</span>)
+                        </div>
+                    </div>
+
+                    <!-- Group Members Table in Document -->
+                    <div>
+                        <p class="font-bold text-slate-800 text-xs sm:text-sm mb-1.5">รายชื่อสมาชิกในกลุ่มและบทบาทหน้าที่ (ไม่เกิน 5 คน):</p>
+                        <table class="w-full border-collapse border border-slate-300 text-xs bg-white">
+                            <thead>
+                                <tr class="bg-slate-100">
+                                    <th class="border border-slate-300 px-2 py-1 text-center w-12">ที่</th>
+                                    <th class="border border-slate-300 px-2.5 py-1 text-left">ชื่อ-นามสกุล</th>
+                                    <th class="border border-slate-300 px-2.5 py-1 text-left w-28">รหัสนักศึกษา</th>
+                                    <th class="border border-slate-300 px-2.5 py-1 text-left">บทบาทหน้าที่</th>
+                                </tr>
+                            </thead>
+                            <tbody id="out-members-tbody"></tbody>
+                        </table>
+                    </div>
+
+                    <!-- Dual Photos in Document -->
+                    <div id="out-photos-wrapper" class="hidden pt-2 border-t border-slate-200 avoid-break">
+                        <p class="font-bold text-slate-800 text-xs mb-2">ภาพถ่ายประกอบการลงพื้นที่ศึกษา:</p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-center">
+                            <div id="out-photo-box-1" class="hidden">
+                                <img id="out-photo-img-1" src="" alt="ภาพที่ 1" class="h-44 w-full rounded-lg border border-slate-300 object-cover">
+                                <p id="out-photoCaption1" class="text-xs text-slate-600 italic mt-1"></p>
+                            </div>
+                            <div id="out-photo-box-2" class="hidden">
+                                <img id="out-photo-img-2" src="" alt="ภาพที่ 2" class="h-44 w-full rounded-lg border border-slate-300 object-cover">
+                                <p id="out-photoCaption2" class="text-xs text-slate-600 italic mt-1"></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CHAPTER 1 SECTION -->
+                <div class="mb-6">
+                    <div class="bg-teal-800 text-white px-3.5 py-2 rounded-lg font-bold text-base flex justify-between items-center mb-3">
+                        <span>บทที่ 1 การงานอาชีพ (สำรวจและทำความเข้าใจอาชีพ)</span>
+                        <span class="text-xs font-normal text-teal-100">หน้า 1 - 39</span>
+                    </div>
+
+                    <!-- Ch 1 Topic 1 -->
+                    <div class="mb-4 pl-2.5 border-l-4 border-teal-600 avoid-break">
+                        <h3 class="font-bold text-sm sm:text-base text-slate-900">เรื่องที่ 1 ความสำคัญและความจำเป็นในการประกอบอาชีพ <span class="text-xs font-normal text-slate-500">(หน้า 2)</span></h3>
+                        <p class="text-sm mt-1"><span class="font-semibold">• ความสำคัญต่อตนเองและครอบครัว:</span> <span id="out-ch1_t1_self" class="text-slate-800">-</span></p>
+                        <p class="text-sm mt-1"><span class="font-semibold">• ความสำคัญต่อชุมชนและสังคม:</span> <span id="out-ch1_t1_community" class="text-slate-700">-</span></p>
+                    </div>
+
+                    <!-- Ch 1 Topic 2 -->
+                    <div class="mb-4 pl-2.5 border-l-4 border-teal-600 avoid-break">
+                        <h3 class="font-bold text-sm sm:text-base text-slate-900">เรื่องที่ 2 อาชีพในชุมชน <span class="text-xs font-normal text-slate-500">(หน้า 5)</span></h3>
+                        <div class="text-sm space-y-1.5 mt-1.5">
+                            <p><span class="font-semibold">• ชื่ออาชีพที่ศึกษา:</span> <span id="out-mainCareer" class="font-bold text-teal-900">-</span> (<span id="out-ch1_t2_category">-</span>)</p>
+                            <p><span class="font-semibold">• ลักษณะงานและขั้นตอนการผลิต/บริการ:</span> <span id="out-ch1_t2_process">-</span></p>
+                            <p><span class="font-semibold">• วัตถุดิบและอุปกรณ์หลักที่ใช้:</span> <span id="out-ch1_t2_materials">-</span></p>
+                            <p><span class="font-semibold">• แหล่งจำหน่ายและกลุ่มลูกค้าหลัก:</span> <span id="out-ch1_t2_market">-</span></p>
+                            <p><span class="font-semibold">• รายได้โดยประมาณและภูมิปัญญาท้องถิ่น:</span> <span id="out-ch1_t2_income_wisdom">-</span></p>
+                        </div>
+                    </div>
+
+                    <!-- Ch 1 Topic 3 -->
+                    <div class="pl-2.5 border-l-4 border-teal-600 avoid-break">
+                        <h3 class="font-bold text-sm sm:text-base text-slate-900">เรื่องที่ 3 การประกอบอาชีพในภูมิภาค 5 ทวีป <span class="text-xs font-normal text-slate-500">(หน้า 39)</span></h3>
+                        <p class="text-sm mt-1"><span class="font-semibold">• ภูมิภาคทวีปที่นำมาเชื่อมโยง:</span> <span id="out-ch1_t3_continent">-</span></p>
+                        <p class="text-sm mt-1"><span class="font-semibold">• ลักษณะที่เหมือนกันและแตกต่างกันในบริบทสากล:</span> <span id="out-ch1_t3_analysis">-</span></p>
+                    </div>
+                </div>
+
+                <!-- CHAPTER 2 SECTION (Topic 1 Only) -->
+                <div class="mb-6">
+                    <div class="bg-amber-700 text-white px-3.5 py-2 rounded-lg font-bold text-base flex justify-between items-center mb-3">
+                        <span>บทที่ 2 ช่องทางการเข้าสู่อาชีพ (สำรวจช่องทางและโอกาส)</span>
+                        <span class="text-xs font-normal text-amber-100">หน้า 50 - 52</span>
+                    </div>
+
+                    <!-- Ch 2 Topic 1 -->
+                    <div class="pl-2.5 border-l-4 border-amber-600 avoid-break space-y-1.5 text-sm">
+                        <h3 class="font-bold text-sm sm:text-base text-slate-900">เรื่องที่ 1 ความจำเป็นในการมองเห็นช่องทางการประกอบอาชีพ <span class="text-xs font-normal text-slate-500">(หน้า 52)</span></h3>
+                        <p><span class="font-semibold">1. จุดเริ่มต้นและแรงบันดาลใจของผู้ประกอบอาชีพ:</span> <span id="out-ch2_t1_origin">-</span></p>
+                        <p><span class="font-semibold">2. ช่องทางและโอกาสที่มองเห็นในชุมชน:</span> <span id="out-ch2_t1_opportunities">-</span></p>
+                        <p><span class="font-semibold">3. ปัจจัยสนับสนุนและข้อควรระวังในการเริ่มต้น:</span> <span id="out-ch2_t1_factors">-</span></p>
+                        <p><span class="font-semibold">4. แนวทางต่อยอดหรือพัฒนาอาชีพในอนาคต:</span> <span id="out-ch2_t1_future">-</span></p>
+                    </div>
+                </div>
+
+                <!-- Signature Section for Group Leader & Teacher -->
+                <div class="mt-8 pt-4 border-t border-slate-300 grid grid-cols-2 gap-4 text-center text-xs sm:text-sm avoid-break">
+                    <div>
+                        <p class="mb-6">ลงชื่อ......................................................หัวหน้ากลุ่ม</p>
+                        <p>( <span id="out-sign-leader">......................................................</span> )</p>
+                        <p class="text-slate-500 mt-0.5">ตัวแทนกลุ่มผู้ลงพื้นที่ศึกษา</p>
+                    </div>
+                    <div>
+                        <p class="mb-6">ลงชื่อ......................................................ผู้ตรวจ</p>
+                        <p>( ...................................................... )</p>
+                        <p class="text-slate-500 mt-0.5">ครูผู้สอนรายวิชาช่องทางการเข้าสู่อาชีพ</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Bottom Fixed Navigation Bar (Mobile Thumb-Friendly) -->
+    <nav class="no-print fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-amber-200 z-40 shadow-lg">
+        <div class="max-w-3xl mx-auto grid grid-cols-4 h-16">
+            <button type="button" onclick="switchTab(1)" id="nav-btn-1" class="nav-btn flex flex-col items-center justify-center gap-1 text-teal-700 font-semibold transition">
+                <i data-lucide="users" class="w-5 h-5"></i>
+                <span class="text-[11px]">1. ข้อมูลกลุ่ม</span>
+            </button>
+            <button type="button" onclick="switchTab(2)" id="nav-btn-2" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 hover:text-slate-800 transition">
+                <i data-lucide="briefcase" class="w-5 h-5"></i>
+                <span class="text-[11px]">2. บทที่ 1 อาชีพ</span>
+            </button>
+            <button type="button" onclick="switchTab(3)" id="nav-btn-3" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 hover:text-slate-800 transition">
+                <i data-lucide="signpost" class="w-5 h-5"></i>
+                <span class="text-[11px]">3. บทที่ 2 ช่องทาง</span>
+            </button>
+            <button type="button" onclick="switchTab(4)" id="nav-btn-4" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 hover:text-slate-800 transition">
+                <i data-lucide="file-down" class="w-5 h-5"></i>
+                <span class="text-[11px]">4. สรุป/โหลด PDF</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Hidden textarea for safe clipboard copy -->
+    <textarea id="clipboard-helper" class="fixed -top-96 left-0 opacity-0 pointer-events-none"></textarea>
+
+    <script>
+        const STORAGE_KEY = 'career_group_fieldwork_v3';
+
+        function createDefaultMember(index) {
+            return {
+                name: '',
+                studentId: '',
+                role: index === 0 ? 'หัวหน้ากลุ่ม / สัมภาษณ์' : ''
+            };
+        }
+
+        let formData = {
+            groupName: '',
+            studentClass: '',
+            members: [createDefaultMember(0)],
+            communityName: '',
+            studyDate: new Date().toISOString().split('T')[0],
+            informantName: '',
+            informantRole: '',
+            informantExp: '',
+            photoDataUrl1: '',
+            photoCaption1: '',
+            photoDataUrl2: '',
+            photoCaption2: '',
+            
+            // Chapter 1
+            ch1_t1_self: '',
+            ch1_t1_community: '',
+            mainCareer: '',
+            ch1_t2_category: '',
+            ch1_t2_process: '',
+            ch1_t2_materials: '',
+            ch1_t2_market: '',
+            ch1_t2_income_wisdom: '',
+            ch1_t3_continent: 'ทวีปเอเชีย (เช่น ญี่ปุ่น จีน เกาหลี กลุ่มประเทศอาเซียน)',
+            ch1_t3_analysis: '',
+
+            // Chapter 2 (Topic 1 Only)
+            ch2_t1_origin: '',
+            ch2_t1_opportunities: '',
+            ch2_t1_factors: '',
+            ch2_t1_future: ''
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadFromStorage();
+            renderMembersList();
+            bindFormInputs();
+            updateProgress();
+            renderWorksheetPreview();
+            if (typeof lucide !== 'undefined') {
+                lucide.createIcons();
+            }
+        });
+
+        function switchTab(tabIndex) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            const targetTab = document.getElementById('tab-' + tabIndex);
+            if (targetTab) targetTab.classList.remove('hidden');
+
+            document.querySelectorAll('.nav-btn').forEach((btn, idx) => {
+                if (idx + 1 === tabIndex) {
+                    btn.classList.remove('text-slate-500');
+                    btn.classList.add('text-teal-700', 'font-semibold');
+                } else {
+                    btn.classList.remove('text-teal-700', 'font-semibold');
+                    btn.classList.add('text-slate-500');
+                }
+            });
+
+            if (tabIndex === 4) {
+                renderWorksheetPreview();
+            }
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function renderMembersList() {
+            const container = document.getElementById('members-container');
+            if (!formData.members || formData.members.length === 0) {
+                formData.members = [createDefaultMember(0)];
+            }
+
+            container.innerHTML = formData.members.map((m, idx) => {
+                const isLeader = idx === 0;
+                const cardStyle = isLeader ? 'bg-amber-50/70 border border-amber-200' : 'bg-slate-50 border border-slate-200';
+                const titleColor = isLeader ? 'text-amber-800' : 'text-slate-700';
+                const badgeBg = isLeader ? 'bg-amber-500 text-white' : 'bg-teal-600 text-white';
+                const labelText = isLeader ? 'คนที่ 1 (หัวหน้ากลุ่ม)' : 'คนที่ ' + (idx + 1) + ' (สมาชิก)';
+                const removeBtn = !isLeader ? `<button type="button" onclick="removeMember(${idx})" class="text-xs text-red-600 hover:text-red-700 flex items-center gap-0.5 font-medium px-2 py-0.5 rounded-lg hover:bg-red-50"><i data-lucide="x" class="w-3.5 h-3.5"></i> ลบ</button>` : '';
+
+                return `
+                <div class="p-3 rounded-xl ${cardStyle} space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold ${titleColor} flex items-center gap-1.5">
+                            <span class="w-5 h-5 rounded-full ${badgeBg} text-[11px] flex items-center justify-center">${idx + 1}</span>
+                            ${labelText}
+                        </span>
+                        ${removeBtn}
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                        <div class="sm:col-span-5">
+                            <input type="text" value="${escapeHtml(m.name)}" oninput="updateMember(${idx}, 'name', this.value)" placeholder="ชื่อ-นามสกุล ${isLeader ? '*' : ''}" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs sm:text-sm bg-white outline-none focus:border-teal-500">
+                        </div>
+                        <div class="sm:col-span-3">
+                            <input type="text" inputmode="numeric" value="${escapeHtml(m.studentId)}" oninput="updateMember(${idx}, 'studentId', this.value)" placeholder="รหัสนักศึกษา" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs sm:text-sm bg-white outline-none focus:border-teal-500">
+                        </div>
+                        <div class="sm:col-span-4">
+                            <input type="text" value="${escapeHtml(m.role)}" oninput="updateMember(${idx}, 'role', this.value)" placeholder="หน้าที่ (เช่น จดบันทึก/ถ่ายภาพ)" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs sm:text-sm bg-white outline-none focus:border-teal-500">
+                        </div>
+                    </div>
+                </div>`;
+            }).join('');
+
+            const count = formData.members.length;
+            document.getElementById('member-count-badge').textContent = count + ' / 5 คน';
+            const addBtn = document.getElementById('add-member-btn');
+            if (count >= 5) {
+                addBtn.classList.add('hidden');
+            } else {
+                addBtn.classList.remove('hidden');
+            }
+
+            if (typeof lucide !== 'undefined') {
+                lucide.createIcons();
+            }
+        }
+
+        function addMember() {
+            if (formData.members.length >= 5) {
+                showToast('เพิ่มสมาชิกได้สูงสุดกลุ่มละ 5 คนครับ');
+                return;
+            }
+            formData.members.push(createDefaultMember(formData.members.length));
+            renderMembersList();
+            saveToStorage();
+        }
+
+        function removeMember(index) {
+            if (index === 0 || formData.members.length <= 1) return;
+            formData.members.splice(index, 1);
+            renderMembersList();
+            saveToStorage();
+        }
+
+        function updateMember(index, key, value) {
+            if (formData.members[index]) {
+                formData.members[index][key] = value;
+                saveToStorage();
+            }
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function bindFormInputs() {
+            document.querySelectorAll('[data-field]').forEach(el => {
+                const field = el.getAttribute('data-field');
+                if (formData[field] !== undefined) {
+                    el.value = formData[field];
+                }
+
+                el.oninput = (e) => {
+                    formData[field] = e.target.value;
+                    saveToStorage();
+                };
+            });
+
+            updatePhotoUI(1);
+            updatePhotoUI(2);
+        }
+
+        function handleImageUpload(event, slot) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    const MAX_WIDTH = 720;
+                    const scaleSize = MAX_WIDTH / img.width;
+                    canvas.width = img.width > MAX_WIDTH ? MAX_WIDTH : img.width;
+                    canvas.height = img.width > MAX_WIDTH ? img.height * scaleSize : img.height;
+
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+                    formData['photoDataUrl' + slot] = canvas.toDataURL('image/jpeg', 0.68);
+                    updatePhotoUI(slot);
+                    saveToStorage();
+                    showToast('อัปโหลดภาพที่ ' + slot + ' เรียบร้อยแล้ว');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function removePhoto(slot) {
+            formData['photoDataUrl' + slot] = '';
+            document.getElementById('photo-input-' + slot).value = '';
+            updatePhotoUI(slot);
+            saveToStorage();
+            showToast('ลบภาพที่ ' + slot + ' แล้ว');
+        }
+
+        function updatePhotoUI(slot) {
+            const placeholder = document.getElementById('photo-placeholder-' + slot);
+            const previewBox = document.getElementById('photo-preview-box-' + slot);
+            const previewImg = document.getElementById('photo-preview-img-' + slot);
+            const dataUrl = formData['photoDataUrl' + slot];
+
+            if (dataUrl) {
+                placeholder.classList.add('hidden');
+                previewBox.classList.remove('hidden');
+                previewImg.src = dataUrl;
+            } else {
+                placeholder.classList.remove('hidden');
+                previewBox.classList.add('hidden');
+                previewImg.src = '';
+            }
+        }
+
+        function saveToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(formData));
+                updateProgress();
+                const statusEl = document.getElementById('save-status');
+                statusEl.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-300"></span> บันทึกแล้ว';
+            } catch (err) {
+                console.error('Storage error:', err);
+                showToast('พื้นที่จัดเก็บเต็ม กรุณาลดขนาดรูปภาพ');
+            }
+        }
+
+        function loadFromStorage() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    formData = Object.assign({}, formData, parsed);
+                }
+            } catch (err) {
+                console.error('Load storage error:', err);
+            }
+        }
+
+        function updateProgress() {
+            const checkFields = [
+                'groupName', 'communityName', 'informantName',
+                'ch1_t1_self', 'ch1_t1_community', 'mainCareer', 'ch1_t2_category',
+                'ch1_t2_process', 'ch1_t2_materials', 'ch1_t2_market', 'ch1_t3_analysis',
+                'ch2_t1_origin', 'ch2_t1_opportunities', 'ch2_t1_factors', 'ch2_t1_future'
+            ];
+            let filled = 0;
+            checkFields.forEach(f => {
+                if (formData[f] && formData[f].toString().trim() !== '') filled++;
+            });
+            if (formData.members && formData.members[0] && formData.members[0].name.trim() !== '') filled++;
+
+            const total = checkFields.length + 1;
+            const percent = Math.round((filled / total) * 100);
+
+            document.getElementById('progress-bar').style.width = percent + '%';
+            document.getElementById('progress-text').textContent = percent + '%';
+        }
+
+        function formatThaiDate(dateStr) {
+            if (!dateStr) return '-';
+            const months = [
+                'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
+                'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'
+            ];
+            const parts = dateStr.split('-');
+            if (parts.length !== 3) return dateStr;
+            const year = parseInt(parts[0], 10) + 543;
+            const month = months[parseInt(parts[1], 10) - 1];
+            const day = parseInt(parts[2], 10);
+            return day + ' ' + month + ' พ.ศ. ' + year;
+        }
+
+        function renderWorksheetPreview() {
+            const setText = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = (val && val.toString().trim() !== '') ? val : '-';
+            };
+
+            setText('out-groupName', formData.groupName);
+            setText('out-studentClass', formData.studentClass);
+            setText('out-communityName', formData.communityName);
+            setText('out-studyDate', formatThaiDate(formData.studyDate));
+            setText('out-informantName', formData.informantName);
+            setText('out-informantRole', formData.informantRole);
+            setText('out-informantExp', formData.informantExp);
+
+            const tbody = document.getElementById('out-members-tbody');
+            const validMembers = (formData.members || []).filter(m => m.name.trim() !== '' || m.studentId.trim() !== '' || m.role.trim() !== '');
+            if (validMembers.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="border border-slate-300 px-2.5 py-1.5 text-center text-slate-400">ยังไม่ได้ระบุรายชื่อสมาชิกในกลุ่ม</td></tr>';
+                setText('out-sign-leader', '......................................................');
+            } else {
+                tbody.innerHTML = validMembers.map((m, idx) => `
+                    <tr>
+                        <td class="border border-slate-300 px-2 py-1 text-center">${idx + 1}</td>
+                        <td class="border border-slate-300 px-2.5 py-1 font-medium">${escapeHtml(m.name) || '-'}</td>
+                        <td class="border border-slate-300 px-2.5 py-1">${escapeHtml(m.studentId) || '-'}</td>
+                        <td class="border border-slate-300 px-2.5 py-1">${escapeHtml(m.role) || (idx === 0 ? 'หัวหน้ากลุ่ม' : 'สมาชิก')}</td>
+                    </tr>
+                `).join('');
+                setText('out-sign-leader', validMembers[0].name || '......................................................');
+            }
+
+            const photosWrapper = document.getElementById('out-photos-wrapper');
+            const box1 = document.getElementById('out-photo-box-1');
+            const box2 = document.getElementById('out-photo-box-2');
+            const has1 = !!formData.photoDataUrl1;
+            const has2 = !!formData.photoDataUrl2;
+
+            if (has1 || has2) {
+                photosWrapper.classList.remove('hidden');
+                if (has1) {
+                    box1.classList.remove('hidden');
+                    document.getElementById('out-photo-img-1').src = formData.photoDataUrl1;
+                    setText('out-photoCaption1', formData.photoCaption1 || 'ภาพที่ 1: บรรยากาศการลงพื้นที่สัมภาษณ์');
+                } else {
+                    box1.classList.add('hidden');
+                }
+
+                if (has2) {
+                    box2.classList.remove('hidden');
+                    document.getElementById('out-photo-img-2').src = formData.photoDataUrl2;
+                    setText('out-photoCaption2', formData.photoCaption2 || 'ภาพที่ 2: ขั้นตอนการทำงานและผลิตภัณฑ์');
+                } else {
+                    box2.classList.add('hidden');
+                }
+            } else {
+                photosWrapper.classList.add('hidden');
+            }
+
+            // Chapter 1
+            setText('out-ch1_t1_self', formData.ch1_t1_self);
+            setText('out-ch1_t1_community', formData.ch1_t1_community);
+            setText('out-mainCareer', formData.mainCareer);
+            setText('out-ch1_t2_category', formData.ch1_t2_category);
+            setText('out-ch1_t2_process', formData.ch1_t2_process);
+            setText('out-ch1_t2_materials', formData.ch1_t2_materials);
+            setText('out-ch1_t2_market', formData.ch1_t2_market);
+            setText('out-ch1_t2_income_wisdom', formData.ch1_t2_income_wisdom);
+            setText('out-ch1_t3_continent', formData.ch1_t3_continent);
+            setText('out-ch1_t3_analysis', formData.ch1_t3_analysis);
+
+            // Chapter 2 (Topic 1)
+            setText('out-ch2_t1_origin', formData.ch2_t1_origin);
+            setText('out-ch2_t1_opportunities', formData.ch2_t1_opportunities);
+            setText('out-ch2_t1_factors', formData.ch2_t1_factors);
+            setText('out-ch2_t1_future', formData.ch2_t1_future);
+        }
+
+        // =========================================================
+        // DIRECT PDF GENERATION & DOWNLOAD (แก้ปัญหาข้อความไทยซ้อนทับ)
+        // =========================================================
+        // PURE HTML5 CANVAS + jsPDF GENERATOR (ภาษาไทยคมชัด ไม่ซ้อนทับ 100%)
+        // =========================================================
+
+        // ฟังก์ชันตัดคำภาษาไทยอัจฉริยะด้วย Intl.Segmenter ป้องกันข้อความล้นหรือทับกัน
+        function wrapThaiText(ctx, text, maxWidth) {
+            const rawStr = (text === null || text === undefined || text.toString().trim() === '')
+                ? '-'
+                : text.toString();
+
+            const paragraphs = rawStr.split(/\r?\n/);
+            const allLines = [];
+
+            let segmenter = null;
+            if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+                try {
+                    segmenter = new Intl.Segmenter('th', { granularity: 'word' });
+                } catch (e) {
+                    segmenter = null;
+                }
+            }
+
+            paragraphs.forEach(para => {
+                if (para.trim() === '') {
+                    allLines.push('');
+                    return;
+                }
+
+                // แยกคำภาษาไทยและเว้นวรรค
+                let tokens = [];
+                if (segmenter) {
+                    for (const seg of segmenter.segment(para)) {
+                        tokens.push(seg.segment);
+                    }
+                } else {
+                    tokens = para.split(/(\s+)/);
+                }
+
+                let currentLine = '';
+                for (let i = 0; i < tokens.length; i++) {
+                    const token = tokens[i];
+                    const testLine = currentLine + token;
+
+                    if (ctx.measureText(testLine).width <= maxWidth) {
+                        currentLine = testLine;
+                    } else {
+                        if (currentLine.trim() !== '') {
+                            allLines.push(currentLine.trimEnd());
+                            currentLine = '';
+                        }
+
+                        // กรณีคำเดียวหรือประโยคที่ไม่มีเว้นวรรคยาวเกิน maxWidth ให้ตัดทีละตัวอักษร
+                        if (ctx.measureText(token).width > maxWidth) {
+                            const chars = Array.from(token);
+                            let charChunk = '';
+                            for (let c = 0; c < chars.length; c++) {
+                                const testChunk = charChunk + chars[c];
+                                if (ctx.measureText(testChunk).width <= maxWidth) {
+                                    charChunk = testChunk;
+                                } else {
+                                    if (charChunk !== '') allLines.push(charChunk);
+                                    charChunk = chars[c];
+                                }
+                            }
+                            currentLine = charChunk.trimStart();
+                        } else {
+                            currentLine = token.trimStart();
+                        }
+                    }
+                }
+                if (currentLine.trim() !== '') {
+                    allLines.push(currentLine.trimEnd());
+                }
+            });
+
+            return allLines.length > 0 ? allLines : ['-'];
+        }
+
+        // โหลดรูปภาพจาก DataURL (รวมถึง SVG DataURL) เป็น HTMLImageElement
+        function loadImageForCanvas(src) {
+            return new Promise((resolve) => {
+                if (!src) {
+                    resolve(null);
+                    return;
+                }
+                const img = new Image();
+                img.crossOrigin = 'anonymous';
+                img.onload = () => resolve(img);
+                img.onerror = () => resolve(null);
+                img.src = src;
+            });
+        }
+
+        // วาดสี่เหลี่ยมมุมมนบน Canvas
+        function drawRoundedRect(ctx, x, y, width, height, radius, fillStyle, strokeStyle, lineWidth = 1.5) {
+            ctx.beginPath();
+            ctx.moveTo(x + radius, y);
+            ctx.lineTo(x + width - radius, y);
+            ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+            ctx.lineTo(x + width, y + height - radius);
+            ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+            ctx.lineTo(x + radius, y + height);
+            ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+            ctx.lineTo(x, y + radius);
+            ctx.quadraticCurveTo(x, y, x + radius, y);
+            ctx.closePath();
+
+            if (fillStyle) {
+                ctx.fillStyle = fillStyle;
+                ctx.fill();
+            }
+            if (strokeStyle) {
+                ctx.strokeStyle = strokeStyle;
+                ctx.lineWidth = lineWidth;
+                ctx.stroke();
+            }
+        }
+
+        async function downloadDirectPDF() {
+            const btn = document.getElementById('btn-download-pdf');
+            const btnText = document.getElementById('pdf-btn-text');
+
+            if (!window.jspdf || !window.jspdf.jsPDF) {
+                showToast('กำลังโหลดตัวสร้าง PDF กรุณาลองกดอีกครั้ง หรือใช้ปุ่มสั่งพิมพ์ครับ');
+                return;
+            }
+
+            renderWorksheetPreview();
+
+            btn.disabled = true;
+            btn.classList.add('opacity-80', 'cursor-wait');
+            btnText.innerHTML = '<span class="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin-fast mr-2 align-middle"></span>กำลังสร้างไฟล์ PDF กรุณารอสักครู่...';
+
+            try {
+                // 1. รอให้ฟอนต์ Sarabun โหลดสมบูรณ์ก่อนวาด
+                if (document.fonts && document.fonts.ready) {
+                    await document.fonts.ready;
+                }
+                await new Promise(resolve => setTimeout(resolve, 120));
+
+                // 2. โหลดภาพประกอบ (ถ้ามี)
+                const [img1, img2] = await Promise.all([
+                    loadImageForCanvas(formData.photoDataUrl1),
+                    loadImageForCanvas(formData.photoDataUrl2)
+                ]);
+
+                // 3. ตั้งค่าขนาดกระดาษ A4 ที่ความละเอียด 150 DPI (1240 x 1754 px)
+                const PAGE_W = 1240;
+                const PAGE_H = 1754;
+                const MARGIN_X = 76;
+                const MARGIN_TOP = 76;
+                const MARGIN_BOTTOM = 1640;
+                const CONTENT_W = PAGE_W - (MARGIN_X * 2);
+
+                const pages = [];
+                let canvas = null;
+                let ctx = null;
+                let currentY = MARGIN_TOP;
+                let pageNumber = 0;
+
+                const startNewPage = (isContinuation = false) => {
+                    if (canvas) {
+                        pages.push(canvas.toDataURL('image/jpeg', 0.95));
+                    }
+                    pageNumber++;
+                    canvas = document.createElement('canvas');
+                    canvas.width = PAGE_W;
+                    canvas.height = PAGE_H;
+                    ctx = canvas.getContext('2d');
+
+                    // พื้นหลังสีขาวบริสุทธิ์
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+                    ctx.textBaseline = 'top';
+
+                    // เลขหน้ามุมขวาล่าง
+                    ctx.font = '400 18px "Sarabun", sans-serif';
+                    ctx.fillStyle = '#64748b';
+                    ctx.textAlign = 'right';
+                    ctx.fillText('หน้า ' + pageNumber, PAGE_W - MARGIN_X, PAGE_H - 54);
+                    ctx.textAlign = 'left';
+
+                    if (isContinuation) {
+                        ctx.font = '600 19px "Sarabun", sans-serif';
+                        ctx.fillStyle = '#475569';
+                        const grpTitle = (formData.groupName && formData.groupName.trim() !== '') ? formData.groupName.trim() : 'ใบงานกลุ่ม';
+                        ctx.fillText('ใบงานรายวิชา ช่องทางการเข้าสู่อาชีพ • ' + grpTitle + ' (ต่อ)', MARGIN_X, 42);
+                        ctx.strokeStyle = '#cbd5e1';
+                        ctx.lineWidth = 1.5;
+                        ctx.beginPath();
+                        ctx.moveTo(MARGIN_X, 74);
+                        ctx.lineTo(PAGE_W - MARGIN_X, 74);
+                        ctx.stroke();
+                        currentY = 96;
+                    } else {
+                        currentY = MARGIN_TOP;
+                    }
+                };
+
+                const ensureSpace = (neededHeight) => {
+                    if (currentY + neededHeight > MARGIN_BOTTOM) {
+                        startNewPage(true);
+                    }
+                };
+
+                // เริ่มหน้า 1
+                startNewPage(false);
+
+                // --- ส่วนหัวเอกสาร (Document Header) ---
+                ctx.textAlign = 'center';
+                ctx.font = '600 20px "Sarabun", sans-serif';
+                ctx.fillStyle = '#475569';
+                ctx.fillText('บันทึกการเรียนรู้นอกสถานที่ (งานกลุ่ม) • ศึกษาและสำรวจอาชีพในชุมชน', PAGE_W / 2, currentY);
+                currentY += 32;
+
+                ctx.font = '700 34px "Sarabun", sans-serif';
+                ctx.fillStyle = '#0f172a';
+                ctx.fillText('ใบงานรายวิชา ช่องทางการเข้าสู่อาชีพ', PAGE_W / 2, currentY);
+                currentY += 46;
+
+                ctx.font = '400 22px "Sarabun", sans-serif';
+                ctx.fillStyle = '#334155';
+                ctx.fillText('สาระการประกอบอาชีพ (เนื้อหาบทที่ 1 เรื่องที่ 1-3 และบทที่ 2 เรื่องที่ 1)', PAGE_W / 2, currentY);
+                currentY += 38;
+
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(MARGIN_X, currentY);
+                ctx.lineTo(PAGE_W - MARGIN_X, currentY);
+                ctx.stroke();
+                currentY += 24;
+                ctx.textAlign = 'left';
+
+                // --- กล่องข้อมูลกลุ่มและแหล่งเรียนรู้ ---
+                const val = (v) => (v && v.toString().trim() !== '') ? v.toString().trim() : '-';
+                const infoLines1 = wrapThaiText(ctx, 'ชื่อกลุ่ม: ' + val(formData.groupName) + '   |   ระดับชั้น/ห้องเรียน: ' + val(formData.studentClass), CONTENT_W - 40);
+                const infoLines2 = wrapThaiText(ctx, 'ชุมชน/สถานที่ศึกษา: ' + val(formData.communityName) + '   |   วันที่ลงพื้นที่: ' + formatThaiDate(formData.studyDate), CONTENT_W - 40);
+                const infoLines3 = wrapThaiText(ctx, 'ผู้ให้ข้อมูล/ปราชญ์ชาวบ้าน: ' + val(formData.informantName) + ' (' + val(formData.informantRole) + ' • ประสบการณ์: ' + val(formData.informantExp) + ')', CONTENT_W - 40);
+
+                const infoBoxH = 36 + (infoLines1.length + infoLines2.length + infoLines3.length) * 32;
+                drawRoundedRect(ctx, MARGIN_X, currentY, CONTENT_W, infoBoxH, 12, '#f8fafc', '#cbd5e1', 1.5);
+
+                let boxY = currentY + 18;
+                ctx.font = '600 21px "Sarabun", sans-serif';
+                ctx.fillStyle = '#0f766e';
+                infoLines1.forEach(line => { ctx.fillText(line, MARGIN_X + 20, boxY); boxY += 32; });
+
+                ctx.font = '400 21px "Sarabun", sans-serif';
+                ctx.fillStyle = '#1e293b';
+                infoLines2.forEach(line => { ctx.fillText(line, MARGIN_X + 20, boxY); boxY += 32; });
+                infoLines3.forEach(line => { ctx.fillText(line, MARGIN_X + 20, boxY); boxY += 32; });
+
+                currentY += infoBoxH + 22;
+
+                // --- ตารางรายชื่อสมาชิกในกลุ่ม (1-5 คน) ---
+                const validMembers = (formData.members || []).filter(m => m.name.trim() !== '' || m.studentId.trim() !== '' || m.role.trim() !== '');
+                const rowsToDraw = validMembers.length > 0 ? validMembers : [{ name: 'ยังไม่ได้ระบุรายชื่อสมาชิกในกลุ่ม', studentId: '-', role: '-' }];
+
+                ensureSpace(85 + rowsToDraw.length * 42);
+                ctx.font = '700 22px "Sarabun", sans-serif';
+                ctx.fillStyle = '#0f172a';
+                ctx.fillText('รายชื่อสมาชิกในกลุ่มและบทบาทหน้าที่ (ไม่เกิน 5 คน):', MARGIN_X, currentY);
+                currentY += 34;
+
+                const colWidths = [70, 420, 220, CONTENT_W - 710];
+                const headers = ['ที่', 'ชื่อ-นามสกุล', 'รหัสนักศึกษา', 'บทบาทหน้าที่'];
+                const rowH = 42;
+
+                // หัวตาราง
+                let colX = MARGIN_X;
+                ctx.font = '700 20px "Sarabun", sans-serif';
+                for (let c = 0; c < headers.length; c++) {
+                    ctx.fillStyle = '#e2e8f0';
+                    ctx.fillRect(colX, currentY, colWidths[c], rowH);
+                    ctx.strokeStyle = '#94a3b8';
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeRect(colX, currentY, colWidths[c], rowH);
+
+                    ctx.fillStyle = '#0f172a';
+                    if (c === 0) {
+                        ctx.textAlign = 'center';
+                        ctx.fillText(headers[c], colX + colWidths[c] / 2, currentY + 10);
+                        ctx.textAlign = 'left';
+                    } else {
+                        ctx.fillText(headers[c], colX + 14, currentY + 10);
+                    }
+                    colX += colWidths[c];
+                }
+                currentY += rowH;
+
+                // แถวสมาชิก
+                ctx.font = '400 20px "Sarabun", sans-serif';
+                rowsToDraw.forEach((m, idx) => {
+                    ensureSpace(rowH + 10);
+                    colX = MARGIN_X;
+                    const cells = [
+                        (idx + 1).toString(),
+                        val(m.name),
+                        val(m.studentId),
+                        val(m.role || (idx === 0 ? 'หัวหน้ากลุ่ม' : 'สมาชิก'))
+                    ];
+                    for (let c = 0; c < cells.length; c++) {
+                        ctx.fillStyle = '#ffffff';
+                        ctx.fillRect(colX, currentY, colWidths[c], rowH);
+                        ctx.strokeStyle = '#94a3b8';
+                        ctx.lineWidth = 1.5;
+                        ctx.strokeRect(colX, currentY, colWidths[c], rowH);
+
+                        ctx.fillStyle = '#1e293b';
+                        if (c === 0) {
+                            ctx.textAlign = 'center';
+                            ctx.fillText(cells[c], colX + colWidths[c] / 2, currentY + 10);
+                            ctx.textAlign = 'left';
+                        } else {
+                            // ตัดข้อความในช่องตารางถ้ายาวเกินความกว้างช่อง
+                            const cellLines = wrapThaiText(ctx, cells[c], colWidths[c] - 24);
+                            ctx.fillText(cellLines[0], colX + 14, currentY + 10);
+                        }
+                        colX += colWidths[c];
+                    }
+                    currentY += rowH;
+                });
+                currentY += 24;
+
+                // --- ภาพถ่ายประกอบการลงพื้นที่ (สูงสุด 2 ภาพ) ---
+                if (img1 || img2) {
+                    const photoImgH = 290;
+                    const photoBlockH = 38 + photoImgH + 65;
+                    ensureSpace(photoBlockH);
+
+                    ctx.font = '700 22px "Sarabun", sans-serif';
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillText('ภาพถ่ายประกอบการลงพื้นที่ศึกษา:', MARGIN_X, currentY);
+                    currentY += 36;
+
+                    const both = img1 && img2;
+                    const slotW = both ? (CONTENT_W - 24) / 2 : CONTENT_W * 0.72;
+                    const startPhotoX = both ? MARGIN_X : MARGIN_X + (CONTENT_W - slotW) / 2;
+
+                    const drawPhotoSlot = (imgObj, captionText, slotX) => {
+                        drawRoundedRect(ctx, slotX, currentY, slotW, photoImgH, 10, '#f1f5f9', '#cbd5e1', 1.5);
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.rect(slotX + 2, currentY + 2, slotW - 4, photoImgH - 4);
+                        ctx.clip();
+
+                        // คำนวณอัตราส่วนภาพแบบ object-cover
+                        const scale = Math.max((slotW - 4) / imgObj.width, (photoImgH - 4) / imgObj.height);
+                        const drawW = imgObj.width * scale;
+                        const drawH = imgObj.height * scale;
+                        const offsetX = slotX + 2 + ((slotW - 4) - drawW) / 2;
+                        const offsetY = currentY + 2 + ((photoImgH - 4) - drawH) / 2;
+                        ctx.drawImage(imgObj, offsetX, offsetY, drawW, drawH);
+                        ctx.restore();
+
+                        ctx.font = '400 19px "Sarabun", sans-serif';
+                        ctx.fillStyle = '#475569';
+                        ctx.textAlign = 'center';
+                        const capLines = wrapThaiText(ctx, captionText, slotW - 16);
+                        capLines.slice(0, 2).forEach((cl, ci) => {
+                            ctx.fillText(cl, slotX + slotW / 2, currentY + photoImgH + 10 + (ci * 26));
+                        });
+                        ctx.textAlign = 'left';
+                    };
+
+                    if (img1 && img2) {
+                        drawPhotoSlot(img1, formData.photoCaption1 || 'ภาพที่ 1: บรรยากาศการลงพื้นที่สัมภาษณ์', MARGIN_X);
+                        drawPhotoSlot(img2, formData.photoCaption2 || 'ภาพที่ 2: ขั้นตอนการทำงานและผลิตภัณฑ์', MARGIN_X + slotW + 24);
+                    } else if (img1) {
+                        drawPhotoSlot(img1, formData.photoCaption1 || 'ภาพที่ 1: บรรยากาศการลงพื้นที่สัมภาษณ์', startPhotoX);
+                    } else if (img2) {
+                        drawPhotoSlot(img2, formData.photoCaption2 || 'ภาพที่ 2: ขั้นตอนการทำงานและผลิตภัณฑ์', startPhotoX);
+                    }
+
+                    currentY += photoImgH + 68;
+                }
+
+                // --- Helper วาดแถบหัวข้อบท (Section Banner) ---
+                const drawChapterBanner = (title, pageRef, bgColor) => {
+                    ensureSpace(80);
+                    drawRoundedRect(ctx, MARGIN_X, currentY, CONTENT_W, 52, 10, bgColor, null);
+                    ctx.font = '700 24px "Sarabun", sans-serif';
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillText(title, MARGIN_X + 20, currentY + 13);
+
+                    ctx.font = '400 19px "Sarabun", sans-serif';
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.textAlign = 'right';
+                    ctx.fillText(pageRef, PAGE_W - MARGIN_X - 20, currentY + 16);
+                    ctx.textAlign = 'left';
+                    currentY += 68;
+                };
+
+                // --- Helper วาดหัวข้อเรื่องย่อย (Sub-topic Heading) ---
+                const drawTopicHeader = (topicTitle, pageTag, accentColor) => {
+                    ensureSpace(56);
+                    ctx.fillStyle = accentColor;
+                    ctx.fillRect(MARGIN_X, currentY + 2, 6, 30);
+
+                    ctx.font = '700 23px "Sarabun", sans-serif';
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillText(topicTitle + '  ' + pageTag, MARGIN_X + 18, currentY + 2);
+                    currentY += 40;
+                };
+
+                // --- Helper วาดรายการคำถาม-คำตอบ พร้อมขึ้นหน้าใหม่อัตโนมัติทีละบรรทัด ---
+                const drawQABlock = (label, answer, accentColor) => {
+                    const fullText = label + ' ' + val(answer);
+                    const textX = MARGIN_X + 22;
+                    const maxTextW = CONTENT_W - 28;
+                    const lineHeight = 34; // ระยะห่างบรรทัดกว้างพิเศษสำหรับสระบน-ล่างภาษาไทย (font 21px)
+
+                    ctx.font = '400 21px "Sarabun", sans-serif';
+                    const lines = wrapThaiText(ctx, fullText, maxTextW);
+
+                    lines.forEach((line, lineIdx) => {
+                        ensureSpace(lineHeight + 8);
+
+                        // เส้นเน้นด้านซ้ายต่อเนื่อง
+                        ctx.fillStyle = accentColor;
+                        ctx.fillRect(MARGIN_X, currentY, 4, lineHeight);
+
+                        if (lineIdx === 0 && line.startsWith(label)) {
+                            // วาดส่วนหัวข้อเป็นตัวหนา แล้วต่อด้วยคำตอบตัวปกติ
+                            ctx.font = '700 21px "Sarabun", sans-serif';
+                            ctx.fillStyle = '#0f172a';
+                            ctx.fillText(label, textX, currentY + 4);
+                            const labelW = ctx.measureText(label).width;
+
+                            const rest = line.slice(label.length);
+                            ctx.font = '400 21px "Sarabun", sans-serif';
+                            ctx.fillStyle = '#1e293b';
+                            ctx.fillText(rest, textX + labelW, currentY + 4);
+                        } else {
+                            ctx.font = '400 21px "Sarabun", sans-serif';
+                            ctx.fillStyle = '#1e293b';
+                            ctx.fillText(line, textX, currentY + 4);
+                        }
+                        currentY += lineHeight;
+                    });
+                    currentY += 10;
+                };
+
+                // =========================================================
+                // วาดเนื้อหา บทที่ 1 การงานอาชีพ
+                // =========================================================
+                drawChapterBanner('บทที่ 1 การงานอาชีพ (สำรวจและทำความเข้าใจอาชีพ)', 'หน้า 1 - 39', '#115e59');
+
+                // เรื่องที่ 1
+                drawTopicHeader('เรื่องที่ 1 ความสำคัญและความจำเป็นในการประกอบอาชีพ', '(หน้า 2)', '#0d9488');
+                drawQABlock('• ความสำคัญต่อตนเองและครอบครัว:', formData.ch1_t1_self, '#99f6e4');
+                drawQABlock('• ความสำคัญต่อชุมชนและสังคม:', formData.ch1_t1_community, '#99f6e4');
+                currentY += 12;
+
+                // เรื่องที่ 2
+                drawTopicHeader('เรื่องที่ 2 อาชีพในชุมชน', '(หน้า 5)', '#0d9488');
+                const careerTitleFull = val(formData.mainCareer) + ' (' + val(formData.ch1_t2_category) + ')';
+                drawQABlock('• ชื่ออาชีพที่ศึกษา:', careerTitleFull, '#99f6e4');
+                drawQABlock('• ลักษณะงานและขั้นตอนการผลิต/บริการ:', formData.ch1_t2_process, '#99f6e4');
+                drawQABlock('• วัตถุดิบและอุปกรณ์หลักที่ใช้:', formData.ch1_t2_materials, '#99f6e4');
+                drawQABlock('• แหล่งจำหน่ายและกลุ่มลูกค้าหลัก:', formData.ch1_t2_market, '#99f6e4');
+                drawQABlock('• รายได้โดยประมาณและภูมิปัญญาท้องถิ่น:', formData.ch1_t2_income_wisdom, '#99f6e4');
+                currentY += 12;
+
+                // เรื่องที่ 3
+                drawTopicHeader('เรื่องที่ 3 การประกอบอาชีพในภูมิภาค 5 ทวีป', '(หน้า 39)', '#0d9488');
+                drawQABlock('• ภูมิภาคทวีปที่นำมาเชื่อมโยง:', formData.ch1_t3_continent, '#99f6e4');
+                drawQABlock('• ลักษณะที่เหมือนกันและแตกต่างกันในบริบทสากล:', formData.ch1_t3_analysis, '#99f6e4');
+                currentY += 18;
+
+                // =========================================================
+                // วาดเนื้อหา บทที่ 2 ช่องทางการเข้าสู่อาชีพ (เฉพาะเรื่องที่ 1)
+                // =========================================================
+                drawChapterBanner('บทที่ 2 ช่องทางการเข้าสู่อาชีพ (สำรวจช่องทางและโอกาส)', 'หน้า 50 - 52', '#b45309');
+
+                drawTopicHeader('เรื่องที่ 1 ความจำเป็นในการมองเห็นช่องทางการประกอบอาชีพ', '(หน้า 52)', '#d97706');
+                drawQABlock('1. จุดเริ่มต้นและแรงบันดาลใจของผู้ประกอบอาชีพ:', formData.ch2_t1_origin, '#fde68a');
+                drawQABlock('2. ช่องทางและโอกาสที่มองเห็นในชุมชน:', formData.ch2_t1_opportunities, '#fde68a');
+                drawQABlock('3. ปัจจัยสนับสนุนและข้อควรระวังในการเริ่มต้น:', formData.ch2_t1_factors, '#fde68a');
+                drawQABlock('4. แนวทางต่อยอดหรือพัฒนาอาชีพในอนาคต:', formData.ch2_t1_future, '#fde68a');
+                currentY += 26;
+
+                // =========================================================
+                // ส่วนลงนามรับรอง (Signatures)
+                // =========================================================
+                ensureSpace(175);
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(MARGIN_X, currentY);
+                ctx.lineTo(PAGE_W - MARGIN_X, currentY);
+                ctx.stroke();
+                currentY += 32;
+
+                const leaderName = (validMembers[0] && validMembers[0].name.trim() !== '')
+                    ? validMembers[0].name.trim()
+                    : '......................................................';
+
+                const leftCenter = MARGIN_X + CONTENT_W * 0.25;
+                const rightCenter = MARGIN_X + CONTENT_W * 0.75;
+
+                ctx.textAlign = 'center';
+                ctx.font = '400 21px "Sarabun", sans-serif';
+                ctx.fillStyle = '#0f172a';
+
+                ctx.fillText('ลงชื่อ......................................................หัวหน้ากลุ่ม', leftCenter, currentY);
+                ctx.fillText('ลงชื่อ......................................................ผู้ตรวจ', rightCenter, currentY);
+                currentY += 46;
+
+                ctx.fillText('( ' + leaderName + ' )', leftCenter, currentY);
+                ctx.fillText('( ...................................................... )', rightCenter, currentY);
+                currentY += 34;
+
+                ctx.font = '400 19px "Sarabun", sans-serif';
+                ctx.fillStyle = '#64748b';
+                ctx.fillText('ตัวแทนกลุ่มผู้ลงพื้นที่ศึกษา', leftCenter, currentY);
+                ctx.fillText('ครูผู้สอนรายวิชาช่องทางการเข้าสู่อาชีพ', rightCenter, currentY);
+                ctx.textAlign = 'left';
+
+                // บันทึกหน้าสุดท้ายเข้า array
+                pages.push(canvas.toDataURL('image/jpeg', 0.95));
+
+                // 4. สร้างไฟล์ PDF ด้วย jsPDF (ขนาด A4: 210 x 297 mm)
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({
+                    orientation: 'portrait',
+                    unit: 'mm',
+                    format: 'a4'
+                });
+
+                pages.forEach((pageDataUrl, idx) => {
+                    if (idx > 0) doc.addPage();
+                    doc.addImage(pageDataUrl, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+                });
+
+                const rawGroup = (formData.groupName || 'กลุ่มศึกษาอาชีพ').trim();
+                const safeGroup = rawGroup.replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, '_');
+                const fileName = 'ใบงานอาชีพชุมชน_' + safeGroup + '.pdf';
+
+                doc.save(fileName);
+                showToast('ดาวน์โหลดไฟล์ "' + fileName + '" สำเร็จแล้ว!');
+            } catch (error) {
+                console.error('Canvas PDF Generation Error:', error);
+                showToast('เกิดข้อผิดพลาดในการสร้าง PDF กรุณาลองใช้ปุ่ม "สั่งพิมพ์ / บันทึก PDF"');
+            } finally {
+                btn.disabled = false;
+                btn.classList.remove('opacity-80', 'cursor-wait');
+                btnText.textContent = 'ดาวน์โหลดไฟล์ PDF บันทึกลงเครื่อง';
+            }
+        }
+
+        function copySummaryText() {
+            const membersText = (formData.members || [])
+                .filter(m => m.name.trim() !== '')
+                .map((m, i) => `   ${i + 1}. ${m.name} (${m.studentId || '-'}) - ${m.role || 'สมาชิก'}`)
+                .join('\n') || '   -';
+
+            const summary = `📋 ใบงานกลุ่ม: รายวิชาช่องทางการเข้าสู่อาชีพ (สำรวจอาชีพในชุมชน)
+━━━━━━━━━━━━━━━━━━━━━━
+👥 ชื่อกลุ่ม: ${formData.groupName || '-'} | ชั้น: ${formData.studentClass || '-'}
+สมาชิกในกลุ่ม:
+${membersText}
+
+📍 ชุมชน/สถานที่ศึกษา: ${formData.communityName || '-'}
+📅 วันที่ลงพื้นที่: ${formatThaiDate(formData.studyDate)}
+👤 ผู้ให้ข้อมูล: ${formData.informantName || '-'} (${formData.informantRole || '-'})
+
+📗 บทที่ 1 การงานอาชีพ
+• เรื่องที่ 1 ความสำคัญและความจำเป็น:
+  - ต่อตนเอง/ครอบครัว: ${formData.ch1_t1_self || '-'}
+  - ต่อชุมชน/สังคม: ${formData.ch1_t1_community || '-'}
+• เรื่องที่ 2 อาชีพในชุมชน: ${formData.mainCareer || '-'} (${formData.ch1_t2_category || '-'})
+  - ลักษณะงาน/ขั้นตอน: ${formData.ch1_t2_process || '-'}
+  - วัตถุดิบ/อุปกรณ์: ${formData.ch1_t2_materials || '-'}
+  - แหล่งจำหน่าย/ลูกค้า: ${formData.ch1_t2_market || '-'}
+  - รายได้/ภูมิปัญญา: ${formData.ch1_t2_income_wisdom || '-'}
+• เรื่องที่ 3 อาชีพในภูมิภาค 5 ทวีป (${formData.ch1_t3_continent || '-'}):
+  - ${formData.ch1_t3_analysis || '-'}
+
+📙 บทที่ 2 ช่องทางการเข้าสู่อาชีพ (เรื่องที่ 1 การมองเห็นช่องทาง)
+1. จุดเริ่มต้น/แรงบันดาลใจ: ${formData.ch2_t1_origin || '-'}
+2. ช่องทางและโอกาสที่มองเห็น: ${formData.ch2_t1_opportunities || '-'}
+3. ปัจจัยสนับสนุน/ข้อควรระวัง: ${formData.ch2_t1_factors || '-'}
+4. แนวทางต่อยอดในอนาคต: ${formData.ch2_t1_future || '-'}`;
+
+            const helper = document.getElementById('clipboard-helper');
+            helper.value = summary;
+            helper.select();
+            helper.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                showToast('คัดลอกสรุปใบงานกลุ่มเรียบร้อย! นำไปวางส่งได้เลย');
+            } catch (err) {
+                showToast('ไม่สามารถคัดลอกอัตโนมัติได้ กรุณากดดาวน์โหลด PDF แทนครับ');
+            }
+        }
+
+        // สร้างภาพตัวอย่างแบบ SVG Data URL สำหรับปุ่ม Demo เพื่อทดสอบ PDF ได้ทันที
+        function generateSampleSvgDataUrl(title, subtitle, bg1, bg2) {
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="360" viewBox="0 0 600 360">
+                <defs>
+                    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="${bg1}"/>
+                        <stop offset="100%" stop-color="${bg2}"/>
+                    </linearGradient>
+                </defs>
+                <rect width="600" height="360" fill="url(#g)"/>
+                <circle cx="300" cy="145" r="54" fill="rgba(255,255,255,0.2)"/>
+                <text x="300" y="158" font-family="sans-serif" font-size="44" fill="#ffffff" text-anchor="middle">📸</text>
+                <text x="300" y="235" font-family="sans-serif" font-size="22" font-weight="bold" fill="#ffffff" text-anchor="middle">${title}</text>
+                <text x="300" y="268" font-family="sans-serif" font-size="16" fill="rgba(255,255,255,0.9)" text-anchor="middle">${subtitle}</text>
+            </svg>`;
+            return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        }
+
+        // =========================================================
+        // DEMO DATA & MODAL HELPERS
+        // =========================================================
+        function confirmLoadDemo() {
+            showModal(
+                'โหลดข้อมูลตัวอย่างใบงานกลุ่ม?',
+                'ระบบจะกรอกข้อมูลตัวอย่างการลงพื้นที่กลุ่ม 4 คน พร้อมภาพตัวอย่าง 2 ภาพ เพื่อให้ทดลองดาวน์โหลด PDF ได้ทันที',
+                'โหลดตัวอย่าง',
+                'bg-amber-600 text-white',
+                loadDemoData
+            );
+        }
+
+        function loadDemoData() {
+            formData = {
+                groupName: 'กลุ่มสืบสานภูมิปัญญาพัฒนาอาชีพ (กลุ่มที่ 1)',
+                studentClass: 'มัธยมศึกษาตอนปลาย ศูนย์การเรียนรู้ตำบลหนองบัว',
+                members: [
+                    { name: 'นายกิตติพงศ์ ใจดี', studentId: '66010124', role: 'หัวหน้ากลุ่ม / สัมภาษณ์' },
+                    { name: 'นางสาวณัฐธิดา รักเรียน', studentId: '66010125', role: 'จดบันทึกข้อมูลบทที่ 1' },
+                    { name: 'นายธนากร มั่นคง', studentId: '66010126', role: 'ถ่ายภาพและบันทึกวิดีโอ' },
+                    { name: 'นางสาวปิยะธิดา สุขสันต์', studentId: '66010127', role: 'สรุปช่องทางอาชีพและจัดทำรายงาน' }
+                ],
+                communityName: 'กลุ่มวิสาหกิจชุมชนหัตถกรรมจักสานไม้ไผ่บ้านหนองบัว',
+                studyDate: new Date().toISOString().split('T')[0],
+                informantName: 'พ่อครูบุญมี ศรีสุวรรณ',
+                informantRole: 'ประธานกลุ่มหัตถกรรมจักสานไม้ไผ่',
+                informantExp: '22 ปี (สืบทอดภูมิปัญญาท้องถิ่น)',
+                photoDataUrl1: generateSampleSvgDataUrl('ภาพที่ 1: บรรยากาศการสัมภาษณ์', 'สมาชิกกลุ่มสัมภาษณ์พ่อครูบุญมี ศรีสุวรรณ ณ ศูนย์เรียนรู้ชุมชน', '#0f766e', '#065f46'),
+                photoCaption1: 'ภาพที่ 1: สมาชิกกลุ่มร่วมสัมภาษณ์พ่อครูบุญมี ศรีสุวรรณ ถึงจุดเริ่มต้นและขั้นตอนการทำจักสาน',
+                photoDataUrl2: generateSampleSvgDataUrl('ภาพที่ 2: ขั้นตอนการสานและผลิตภัณฑ์', 'กระติบข้าวและตะกร้าไม้ไผ่สานลายสองที่ผ่านการรมควันกันมอด', '#b45309', '#92400e'),
+                photoCaption2: 'ภาพที่ 2: ตัวอย่างชิ้นงานจักสานไม้ไผ่และภาชนะรักษ์โลกที่กลุ่มได้ลงมือฝึกปฏิบัติ',
+
+                ch1_t1_self: 'สร้างรายได้หมุนเวียนให้ครอบครัวตลอดทั้งปี ช่วยลดภาระค่าใช้จ่ายและทำให้พึ่งพาตนเองได้',
+                ch1_t1_community: 'เกิดการรวมกลุ่มสร้างงานให้ผู้สูงอายุและแม่บ้านในชุมชน ทำให้คนในหมู่บ้านมีรายได้โดยไม่ต้องย้ายถิ่นฐานไปทำงานต่างจังหวัด',
+                mainCareer: 'หัตถกรรมจักสานไม้ไผ่และภาชนะรักษ์โลก',
+                ch1_t2_category: 'อาชีพอุตสาหกรรมในครัวเรือน / หัตถกรรม',
+                ch1_t2_process: '1. คัดเลือกไม้ไผ่อายุ 2-3 ปี 2. ผ่าและเหลาตอกให้เรียบสม่ำเสมอ 3. สานขึ้นรูปตามลวดลายดั้งเดิม 4. อบรมควันไฟสมุนไพรกันมอดและเคลือบผิวธรรมชาติ',
+                ch1_t2_materials: 'ไม้ไผ่สีสุกและไม้ไผ่บงในชุมชน, มีดตอก, เลื่อย, สว่านมือ, น้ำมันเคลือบผิวธรรมชาติ',
+                ch1_t2_market: 'จำหน่ายที่ศูนย์ OTOP ประจำตำบล, งานแสดงสินค้าของจังหวัด, ร้านกาแฟเชิงอนุรักษ์ และรับทำตามออเดอร์ผ่านเพจ Facebook',
+                ch1_t2_income_wisdom: 'รายได้เฉลี่ย 9,000 - 15,000 บาท/เดือน ใช้ภูมิปัญญาการอบควันไม้ไผ่เพื่อยืดอายุการใช้งานและการสานลายสอง',
+                ch1_t3_continent: 'ทวีปเอเชีย (เช่น ญี่ปุ่น จีน เกาหลี กลุ่มประเทศอาเซียน)',
+                ch1_t3_analysis: 'ความเหมือน: คล้ายคลึงกับแนวคิดหนึ่งหมู่บ้านหนึ่งผลิตภัณฑ์ (OVOP) ของประเทศญี่ปุ่นที่ใช้วัสดุธรรมชาติในท้องถิ่น / ความแตกต่าง: ในทวีปยุโรปและอเมริกามีการนำเทคโนโลยีเครื่องจักรมาช่วยขึ้นรูปและเน้นดีไซน์มินิมอลเพื่อส่งออกเป็นของตกแต่งบ้านระดับพรีเมียม',
+
+                ch2_t1_origin: 'เริ่มจากในหมู่บ้านมีต้นไผ่ขึ้นตามธรรมชาติจำนวนมาก พ่อครูบุญมีจึงชักชวนชาวบ้านที่ว่างเว้นจากการทำนามารวมกลุ่มแปรรูปไม้ไผ่เพื่อสร้างรายได้เสริม',
+                ch2_t1_opportunities: 'ปัจจุบันกระแสรักษ์โลกและการลดใช้พลาสติกกำลังเติบโต ร้านอาหาร คาเฟ่ และโรงแรมหันมาใช้ภาชนะและของตกแต่งจากไม้ไผ่มากขึ้น',
+                ch2_t1_factors: 'ปัจจัยสนับสนุน: วัตถุดิบหาได้ในท้องถิ่น ต้นทุนเริ่มต้นต่ำ มีปราชญ์ชาวบ้านถ่ายทอดความรู้ / ข้อควรระวัง: ต้องควบคุมขนาดและคุณภาพให้ได้มาตรฐานเดียวกันทุกชิ้น',
+                ch2_t1_future: 'สามารถต่อยอดโดยออกแบบบรรจุภัณฑ์ให้ทันสมัย ขายผ่านช่องทางออนไลน์ (TikTok / Shopee) และเปิดเป็นฐานท่องเที่ยวเชิงเรียนรู้ให้นักท่องเที่ยวมาฝึกสานด้วยตนเอง'
+            };
+
+            saveToStorage();
+            renderMembersList();
+            bindFormInputs();
+            renderWorksheetPreview();
+            closeModal();
+            showToast('โหลดข้อมูลตัวอย่างใบงานกลุ่มเรียบร้อยแล้ว!');
+        }
+
+        function confirmResetData() {
+            showModal(
+                'ล้างข้อมูลใบงานทั้งหมด?',
+                'ข้อมูลที่บันทึกไว้ในเครื่องนี้จะถูกลบออกทั้งหมดเพื่อเริ่มต้นทำใบงานกลุ่มใหม่',
+                'ล้างข้อมูล',
+                'bg-red-600 text-white',
+                resetAllData
+            );
+        }
+
+        function resetAllData() {
+            localStorage.removeItem(STORAGE_KEY);
+            formData = {
+                groupName: '',
+                studentClass: '',
+                members: [createDefaultMember(0)],
+                communityName: '',
+                studyDate: new Date().toISOString().split('T')[0],
+                informantName: '',
+                informantRole: '',
+                informantExp: '',
+                photoDataUrl1: '',
+                photoCaption1: '',
+                photoDataUrl2: '',
+                photoCaption2: '',
+                ch1_t1_self: '',
+                ch1_t1_community: '',
+                mainCareer: '',
+                ch1_t2_category: '',
+                ch1_t2_process: '',
+                ch1_t2_materials: '',
+                ch1_t2_market: '',
+                ch1_t2_income_wisdom: '',
+                ch1_t3_continent: 'ทวีปเอเชีย (เช่น ญี่ปุ่น จีน เกาหลี กลุ่มประเทศอาเซียน)',
+                ch1_t3_analysis: '',
+                ch2_t1_origin: '',
+                ch2_t1_opportunities: '',
+                ch2_t1_factors: '',
+                ch2_t1_future: ''
+            };
+            renderMembersList();
+            bindFormInputs();
+            updateProgress();
+            renderWorksheetPreview();
+            closeModal();
+            switchTab(1);
+            showToast('ล้างข้อมูลเรียบร้อย เริ่มต้นใบงานใหม่ได้ทันที');
+        }
+
+        function showModal(title, desc, confirmText, btnClass, onConfirm) {
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-desc').textContent = desc;
+            const confirmBtn = document.getElementById('modal-confirm-btn');
+            confirmBtn.textContent = confirmText;
+            confirmBtn.className = 'flex-1 py-2.5 px-4 rounded-xl font-medium text-sm shadow-sm transition ' + btnClass;
+            confirmBtn.onclick = onConfirm;
+
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').textContent = msg;
+            toast.classList.remove('opacity-0', '-translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', '-translate-y-2');
+            }, 3200);
+        }
+    </script>
+</body>
+</html>
